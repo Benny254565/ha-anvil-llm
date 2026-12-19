@@ -54,7 +54,15 @@
       "active_requests": { "name": "Active requests" },
       "active_model": { "name": "Active model" },
       "server_status": { "name": "Server status" },
-      "server_status_server": { "name": "{server} status" }
+      "server_status_server": { "name": "{server} status" },
+      "avg_tg_tps": { "name": "Avg Token Generation" },
+      "avg_pp_tps": { "name": "Avg Prompt Processing" },
+      "gpu_count": { "name": "GPU Count" },
+      "gpu_utilization": { "name": "GPU {gpu} Utilization" },
+      "gpu_vram": { "name": "GPU {gpu} VRAM" },
+      "gpu_temperature": { "name": "GPU {gpu} Temperature" },
+      "gpu_power": { "name": "GPU {gpu} Power" },
+      "gpu_vram_used": { "name": "GPU {gpu} VRAM used" }
     },
     "binary_sensor": {
       "connectivity": { "name": "Connectivity" },

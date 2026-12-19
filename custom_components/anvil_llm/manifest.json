@@ -12,5 +12,5 @@
   "integration_type": "hub",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/Benny254565/ha-anvil-llm/issues",
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

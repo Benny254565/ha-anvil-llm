@@ -57,6 +57,9 @@ if not REAL_HA:
         "homeassistant.const",
         CONF_NAME="name",
         PERCENTAGE="%",
+        UnitOfTemperature=types.SimpleNamespace(CELSIUS="°C"),
+        UnitOfPower=types.SimpleNamespace(WATT="W"),
+        UnitOfInformation=types.SimpleNamespace(MEGABYTES="MB"),
         Platform=Platform,
         EntityCategory=EntityCategory,
     )
@@ -258,6 +261,11 @@ if not REAL_HA:
     class SensorStateClass(enum.StrEnum):
         MEASUREMENT = "measurement"
 
+    class SensorDeviceClass(enum.StrEnum):
+        TEMPERATURE = "temperature"
+        POWER = "power"
+        DATA_SIZE = "data_size"
+
     class SensorEntity:
         pass
 
@@ -266,6 +274,7 @@ if not REAL_HA:
         SensorEntity=SensorEntity,
         SensorEntityDescription=SensorEntityDescription,
         SensorStateClass=SensorStateClass,
+        SensorDeviceClass=SensorDeviceClass,
     )
 
     class BinarySensorDeviceClass(enum.StrEnum):

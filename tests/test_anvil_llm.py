@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+from pathlib import Path
 import types
 
 import pytest
@@ -23,6 +24,7 @@ from custom_components.anvil_llm.coordinator import (
     parse_availability,
     parse_json_object,
     parse_model_list,
+    split_gpu_topic,
     split_server_topic,
     topic_id,
 )
@@ -202,6 +204,7 @@ def test_subscriptions(setup):
         "anvil_llm/state",
         "anvil_llm/server/+/state",
         "anvil_llm/server/+/model",
+        "anvil_llm/gpu/+/state",
         "homeassistant/select/anvil_llm/+/config",
     }
 
@@ -211,7 +214,7 @@ def test_host_state_and_sensors(setup):
     bus.deliver("anvil_llm/availability", "online")
     bus.deliver("anvil_llm/state", json.dumps(HOST))
     sensors = {d.key: sensor.AnvilHostSensor(c, d) for d in sensor.HOST_SENSORS}
-    assert len(sensors) == 9
+    assert len(sensors) == 12
     assert sensors["cpu"].native_value == 12.4
     assert sensors["tg_tps"].native_value == 34.2
     assert sensors["active_model"].native_value == "Qwen4-35B-A3B-Q4_K_M"
@@ -380,7 +383,7 @@ def test_setup_and_unload_entry(mqtt_bus):
     entry.async_on_unload = entry._unload.append
     assert run(AnvilInit.async_setup_entry(hass, entry)) is True
     assert entry.entry_id in hass.data["anvil_llm"]
-    assert len(mqtt_bus.active) == 5
+    assert len(mqtt_bus.active) == 6
     assert hass.config_entries.forwarded == [["binary_sensor", "button", "select", "sensor"]]
     assert len(hass.services.registered) == 4
     assert run(AnvilInit.async_unload_entry(hass, entry)) is True
@@ -511,3 +514,249 @@ def test_options_flow():
     assert res["data"] == {"discovery_prefix": "ha", "fallback_models": "A, B"}
     res = run(flow.async_step_init({"discovery_prefix": "+"}))
     assert res["errors"] == {"discovery_prefix": "invalid_topic"}
+
+
+# ------------------------------------------------------------------- v1.1.0
+from homeassistant.const import EntityCategory
+
+GPU0 = {
+    "index": 0,
+    "name": "Tesla T4",
+    "utilization": 55,
+    "vram_percent": 40.5,
+    "vram_used_mb": 6200,
+    "vram_total_mb": 15360,
+    "temperature": 61,
+    "power_w": 48.3,
+    "power_limit_w": 70,
+}
+GPU1 = {
+    "index": 1,
+    "name": "Tesla T4",
+    "utilization": 72,
+    "vram_percent": 66.0,
+    "vram_used_mb": 10140,
+    "vram_total_mb": 15360,
+    "temperature": 65,
+    "power_w": 60.1,
+    "power_limit_w": 70,
+}
+
+
+def _gpu_sensors(c, idx):
+    return {d.key: sensor.AnvilGpuSensor(c, idx, d) for d in sensor.GPU_SENSORS}
+
+
+@pytest.mark.parametrize(
+    "topic,expected",
+    [
+        ("anvil_llm/gpu/0/state", ("0", "state")),
+        ("anvil_llm/gpu/12/state", ("12", "state")),
+        ("anvil_llm/gpu/abc/state", ("abc", "state")),
+        ("anvil_llm/gpu//state", None),
+        ("anvil_llm/gpu/0", None),
+        ("anvil_llm/gpu/0/state/extra", None),
+        ("anvil_llm/gpu/0/", None),
+        ("anvil_llm/server/0/state", None),
+        ("other/gpu/0/state", None),
+    ],
+)
+def test_split_gpu_topic(topic, expected):
+    assert split_gpu_topic(topic, "anvil_llm") == expected
+
+
+def test_split_gpu_topic_custom_base():
+    assert split_gpu_topic("anvil/box2/gpu/1/state", "anvil/box2") == ("1", "state")
+    assert split_gpu_topic("anvil_llm/gpu/1/state", "anvil/box2") is None
+
+
+def _run_sensor_platform(hass, entry):
+    added = []
+    run(sensor.async_setup_entry(hass, entry, lambda ents: added.extend(ents)))
+    return added
+
+
+def test_dynamic_multi_gpu_discovery(mqtt_bus):
+    from homeassistant.helpers.dispatcher import async_dispatcher_connect
+
+    hass = FakeHass()
+    entry = make_entry()
+    entry._unload = []
+    entry.async_on_unload = entry._unload.append
+    c = AnvilCoordinator(hass, entry)
+    hass.data = {"anvil_llm": {entry.entry_id: c}}
+    run(c.async_start())
+    assert "anvil_llm/gpu/+/state" in mqtt_bus.active
+    signals = []
+    async_dispatcher_connect(hass, "anvil_llm_new_gpu_entry1", signals.append)
+
+    added = _run_sensor_platform(hass, entry)
+    assert len(added) == len(sensor.HOST_SENSORS)
+
+    mqtt_bus.deliver("anvil_llm/gpu/1/state", json.dumps(GPU1))
+    mqtt_bus.deliver("anvil_llm/gpu/0/state", json.dumps(GPU0))
+    mqtt_bus.deliver("anvil_llm/gpu/1/state", json.dumps({**GPU1, "utilization": 80}))
+    assert signals == ["1", "0"]
+    assert c.gpu_ids() == ["0", "1"]
+    gpus = [e for e in added if isinstance(e, sensor.AnvilGpuSensor)]
+    assert len(gpus) == 10
+    assert {e.gpu_index for e in gpus} == {"0", "1"}
+    assert len({e._attr_unique_id for e in gpus}) == 10
+
+    # GPUs already known before the platform loads are added too (retained msgs).
+    added2 = _run_sensor_platform(hass, entry)
+    assert len([e for e in added2 if isinstance(e, sensor.AnvilGpuSensor)]) == 10
+
+
+def test_gpu_discovery_ignores_bad_topics_and_payloads(setup):
+    _, _, c, bus = setup
+    bus.deliver("anvil_llm/gpu/0/state", json.dumps(GPU0))
+    bus.deliver("anvil_llm/gpu/0/state", "{broken")
+    assert c.gpus["0"] == GPU0
+    bus.deliver("anvil_llm/gpu/0/other", json.dumps(GPU1))
+    assert c.gpus["0"] == GPU0
+    bus.deliver("anvil_llm/gpu/0/state", "")
+    assert c.gpus["0"] == {}
+    assert c.gpu_ids() == ["0"]
+
+
+def test_per_gpu_sensor_values_units_and_attributes(setup):
+    _, _, c, bus = setup
+    bus.deliver("anvil_llm/availability", "online")
+    bus.deliver("anvil_llm/gpu/0/state", json.dumps(GPU0))
+    bus.deliver("anvil_llm/gpu/1/state", json.dumps(GPU1))
+    g0 = _gpu_sensors(c, "0")
+    g1 = _gpu_sensors(c, "1")
+    assert set(g0) == {"gpu_utilization", "gpu_vram", "gpu_temperature", "gpu_power", "gpu_vram_used"}
+
+    assert g0["gpu_utilization"].native_value == 55
+    assert g1["gpu_utilization"].native_value == 72
+    assert g0["gpu_vram"].native_value == 40.5
+    assert g1["gpu_vram"].native_value == 66.0
+    assert g0["gpu_temperature"].native_value == 61
+    assert g0["gpu_power"].native_value == 48.3
+    assert g0["gpu_vram_used"].native_value == 6200
+    assert g1["gpu_vram_used"].native_value == 10140
+    assert all(e.available for e in g0.values())
+
+    d = {k: e.entity_description for k, e in g0.items()}
+    assert d["gpu_utilization"].native_unit_of_measurement == "%"
+    assert d["gpu_utilization"].icon == "mdi:expansion-card"
+    assert d["gpu_vram"].native_unit_of_measurement == "%"
+    assert d["gpu_vram"].icon == "mdi:memory"
+    assert d["gpu_temperature"].native_unit_of_measurement == "°C"
+    assert d["gpu_temperature"].device_class == "temperature"
+    assert d["gpu_power"].native_unit_of_measurement == "W"
+    assert d["gpu_power"].device_class == "power"
+    assert d["gpu_vram_used"].native_unit_of_measurement == "MB"
+    assert d["gpu_vram_used"].device_class == "data_size"
+    assert d["gpu_vram_used"].entity_category == EntityCategory.DIAGNOSTIC
+    assert d["gpu_vram_used"].entity_registry_enabled_default is False
+    for k in ("gpu_utilization", "gpu_vram", "gpu_temperature", "gpu_power"):
+        assert d[k].state_class == "measurement"
+        assert d[k].entity_registry_enabled_default is True
+    assert d["gpu_vram_used"].state_class == "measurement"
+
+    assert g0["gpu_utilization"].extra_state_attributes == {"gpu_index": 0, "gpu_name": "Tesla T4"}
+    assert g0["gpu_temperature"].extra_state_attributes == {"gpu_index": 0, "gpu_name": "Tesla T4"}
+    assert g0["gpu_vram"].extra_state_attributes == {
+        "gpu_index": 0, "gpu_name": "Tesla T4", "vram_used_mb": 6200, "vram_total_mb": 15360,
+    }
+    assert g1["gpu_power"].extra_state_attributes == {
+        "gpu_index": 1, "gpu_name": "Tesla T4", "power_limit_w": 70,
+    }
+    assert g0["gpu_vram_used"].extra_state_attributes == {
+        "gpu_index": 0, "gpu_name": "Tesla T4", "vram_total_mb": 15360,
+    }
+
+
+def test_gpu_unique_ids_and_translation(setup):
+    _, _, c, bus = setup
+    bus.deliver("anvil_llm/gpu/1/state", json.dumps(GPU1))
+    g = _gpu_sensors(c, "1")
+    assert g["gpu_utilization"]._attr_unique_id == "entry1_gpu_1_utilization"
+    assert g["gpu_vram"]._attr_unique_id == "entry1_gpu_1_vram"
+    assert g["gpu_temperature"]._attr_unique_id == "entry1_gpu_1_temperature"
+    assert g["gpu_power"]._attr_unique_id == "entry1_gpu_1_power"
+    assert g["gpu_vram_used"]._attr_unique_id == "entry1_gpu_1_vram_used"
+    assert g["gpu_power"]._attr_translation_key == "gpu_power"
+    assert g["gpu_power"]._attr_translation_placeholders == {"gpu": "1"}
+    before = g["gpu_power"]._attr_unique_id
+    bus.deliver("anvil_llm/gpu/1/state", json.dumps({**GPU1, "name": "Renamed card"}))
+    run(g["gpu_power"].async_added_to_hass())
+    g["gpu_power"]._handle_coordinator_update()
+    assert g["gpu_power"]._attr_unique_id == before
+    assert g["gpu_power"]._attr_translation_placeholders == {"gpu": "1"}
+    assert g["gpu_power"].extra_state_attributes["gpu_name"] == "Renamed card"
+
+
+def test_gpu_missing_and_null_keys(setup):
+    _, _, c, bus = setup
+    bus.deliver("anvil_llm/gpu/2/state", json.dumps({"utilization": None, "power_w": "n/a"}))
+    g = _gpu_sensors(c, "2")
+    for e in g.values():
+        assert e.native_value is None
+    assert g["gpu_vram"].extra_state_attributes == {
+        "gpu_index": "2", "gpu_name": None, "vram_used_mb": None, "vram_total_mb": None,
+    }
+    assert g["gpu_power"].extra_state_attributes["power_limit_w"] is None
+    unknown = _gpu_sensors(c, "7")
+    assert unknown["gpu_utilization"].native_value is None
+    assert unknown["gpu_utilization"].extra_state_attributes == {"gpu_index": "7", "gpu_name": None}
+    bus.deliver("anvil_llm/gpu/3/state", json.dumps({"utilization": "33.5", "temperature": 50}))
+    g3 = _gpu_sensors(c, "3")
+    assert g3["gpu_utilization"].native_value == 33.5
+    assert g3["gpu_temperature"].native_value == 50
+
+
+def test_new_host_sensors_v130(setup):
+    _, _, c, bus = setup
+    host = {**HOST, "pp_tps": 812.345, "active_requests": 2, "gpu": 63.5, "vram": 53.2,
+            "avg_tg_tps": 31.27, "avg_pp_tps": 650.4, "gpu_count": 2}
+    bus.deliver("anvil_llm/state", json.dumps(host))
+    s = {d.key: sensor.AnvilHostSensor(c, d) for d in sensor.HOST_SENSORS}
+    assert s["pp_tps"].native_value == 812.345
+    assert s["active_requests"].native_value == 2
+    assert s["avg_tg_tps"].native_value == 31.27
+    assert s["avg_pp_tps"].native_value == 650.4
+    assert s["gpu_count"].native_value == 2
+    assert isinstance(s["gpu_count"].native_value, int)
+
+    for k in ("pp_tps", "active_requests", "avg_tg_tps", "avg_pp_tps"):
+        d = s[k].entity_description
+        assert d.entity_registry_enabled_default is True
+        assert d.entity_category is None
+    for k in ("avg_tg_tps", "avg_pp_tps", "pp_tps"):
+        assert s[k].entity_description.native_unit_of_measurement == "tok/s"
+        assert s[k].entity_description.suggested_display_precision == 1
+        assert s[k].entity_description.state_class == "measurement"
+    assert s["avg_tg_tps"].entity_description.icon == "mdi:speedometer"
+    assert s["avg_pp_tps"].entity_description.icon == "mdi:speedometer-medium"
+    gc = s["gpu_count"].entity_description
+    assert gc.icon == "mdi:expansion-card-variant"
+    assert gc.entity_category == EntityCategory.DIAGNOSTIC
+    assert gc.state_class == "measurement"
+
+    # Old plugin (v1.2.1) payloads without the new keys -> unknown, no errors.
+    bus.deliver("anvil_llm/state", json.dumps(HOST))
+    assert s["avg_tg_tps"].native_value is None
+    assert s["gpu_count"].native_value is None
+    bus.deliver("anvil_llm/state", json.dumps({**host, "gpu_count": None, "avg_tg_tps": None}))
+    assert s["gpu_count"].native_value is None
+    assert s["avg_tg_tps"].native_value is None
+
+
+def test_translations_cover_new_sensors():
+    base = Path(__file__).resolve().parents[1] / "custom_components" / "anvil_llm"
+    strings = json.loads((base / "strings.json").read_text())
+    en = json.loads((base / "translations" / "en.json").read_text())
+    assert strings == en
+    names = strings["entity"]["sensor"]
+    for d in sensor.HOST_SENSORS:
+        assert d.key in names
+    for d in sensor.GPU_SENSORS:
+        assert "{gpu}" in names[d.key]["name"]
+    assert names["avg_tg_tps"]["name"] == "Avg Token Generation"
+    assert names["avg_pp_tps"]["name"] == "Avg Prompt Processing"
+    assert names["gpu_count"]["name"] == "GPU Count"
+    assert json.loads((base / "manifest.json").read_text())["version"] == "1.1.0"

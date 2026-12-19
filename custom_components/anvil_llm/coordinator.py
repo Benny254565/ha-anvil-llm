@@ -22,6 +22,7 @@ from .const import (
     DEFAULT_NODE_ID,
     NO_MODELS_PLACEHOLDER,
     PAYLOAD_ONLINE,
+    SIGNAL_NEW_GPU,
     SIGNAL_NEW_SERVER,
 )
 
@@ -84,6 +85,17 @@ def split_server_topic(topic: str, base_topic: str) -> tuple[str, str] | None:
     return None
 
 
+def split_gpu_topic(topic: str, base_topic: str) -> tuple[str, str] | None:
+    """Return (gpu_index, leaf) for '{base}/gpu/{index}/{leaf}' topics."""
+    prefix = f"{base_topic}/gpu/"
+    if not topic.startswith(prefix):
+        return None
+    rest = topic[len(prefix):].split("/")
+    if len(rest) == 2 and rest[0].strip() and rest[1]:
+        return rest[0], rest[1]
+    return None
+
+
 class AnvilCoordinator:
     """Subscribe to Anvil-LLM MQTT topics and keep the latest state."""
 
@@ -108,6 +120,8 @@ class AnvilCoordinator:
         self.server_models: dict[str, str] = {}
         self.model_options: dict[str, list[str]] = {}
         self._known_servers: set[str] = set()
+        self.gpus: dict[str, dict[str, Any]] = {}
+        self._known_gpus: set[str] = set()
         self._unsubs: list[Callable[[], None]] = []
         self._listeners: set[Callable[[], None]] = set()
 
@@ -137,6 +151,7 @@ class AnvilCoordinator:
             (self.state_topic, self._handle_host_state),
             (f"{self.base_topic}/server/+/state", self._handle_server_state),
             (f"{self.base_topic}/server/+/model", self._handle_server_model),
+            (f"{self.base_topic}/gpu/+/state", self._handle_gpu_state),
             (
                 f"{self.discovery_prefix}/select/{self.device_id}/+/config",
                 self._handle_discovery_config,
@@ -222,6 +237,34 @@ class AnvilCoordinator:
         self._notify()
 
     @callback
+    def _note_gpu(self, idx: str) -> None:
+        if idx not in self._known_gpus:
+            self._known_gpus.add(idx)
+            async_dispatcher_send(
+                self.hass, SIGNAL_NEW_GPU.format(entry_id=self.entry.entry_id), idx
+            )
+
+    @callback
+    def _handle_gpu_state(self, msg: Any) -> None:
+        parsed = split_gpu_topic(msg.topic, self.base_topic)
+        if parsed is None or parsed[1] != "state":
+            return
+        idx = parsed[0]
+        if not decode_payload(msg.payload).strip():
+            # Retained state cleared: keep the GPU known, drop stale values.
+            if idx in self.gpus:
+                self.gpus[idx] = {}
+                self._notify()
+            return
+        data = parse_json_object(msg.payload)
+        if data is None:
+            _LOGGER.warning("Ignoring invalid JSON on %s", msg.topic)
+            return
+        self.gpus[idx] = data
+        self._note_gpu(idx)
+        self._notify()
+
+    @callback
     def _handle_discovery_config(self, msg: Any) -> None:
         prefix = f"{self.discovery_prefix}/select/{self.device_id}/"
         topic = msg.topic
@@ -253,6 +296,21 @@ class AnvilCoordinator:
     def available(self) -> bool:
         """Entities are available only while Anvil reports online."""
         return self.online is True
+
+    def gpu_ids(self) -> list[str]:
+        """Known GPU indexes, numeric ones in numeric order."""
+        return sorted(
+            self._known_gpus, key=lambda i: (0, int(i), "") if i.isdigit() else (1, 0, i)
+        )
+
+    def gpu_state(self, idx: str) -> dict[str, Any]:
+        """Latest state for one GPU."""
+        return self.gpus.get(idx, {})
+
+    def gpu_name(self, idx: str) -> str | None:
+        """GPU model name, if reported."""
+        name = self.gpu_state(idx).get("name")
+        return str(name) if name not in (None, "") else None
 
     def server_ids(self) -> list[str]:
         """Known server ids."""

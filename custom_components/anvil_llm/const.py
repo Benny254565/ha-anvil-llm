@@ -31,6 +31,7 @@ PAYLOAD_OFFLINE: Final = "offline"
 NO_MODELS_PLACEHOLDER: Final = "(no models)"
 
 SIGNAL_NEW_SERVER: Final = f"{DOMAIN}_new_server_{{entry_id}}"
+SIGNAL_NEW_GPU: Final = f"{DOMAIN}_new_gpu_{{entry_id}}"
 
 SERVICE_START_SERVER: Final = "start_server"
 SERVICE_STOP_SERVER: Final = "stop_server"
