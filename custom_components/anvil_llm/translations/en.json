@@ -108,7 +108,7 @@
     "unknown_entry": { "message": "No loaded Anvil-LLM host with config entry ID {entry_id}." },
     "no_entries": { "message": "No Anvil-LLM host is loaded." },
     "multiple_entries": { "message": "More than one Anvil-LLM host is configured; specify config_entry_id." },
-    "unknown_server": { "message": "Unknown Anvil-LLM server '{server_id}'. Known servers: {known}." },
+    "unknown_server": { "message": "Unknown Anvil-LLM server {server_id}. Known servers: {known}." },
     "empty_model": { "message": "Model name must not be empty." }
   }
 }
