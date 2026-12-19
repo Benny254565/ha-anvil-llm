@@ -1,0 +1,53 @@
+start_server:
+  fields:
+    server_id:
+      required: true
+      example: "primary"
+      selector:
+        text:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: anvil_llm
+stop_server:
+  fields:
+    server_id:
+      required: true
+      example: "primary"
+      selector:
+        text:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: anvil_llm
+restart_server:
+  fields:
+    server_id:
+      required: true
+      example: "primary"
+      selector:
+        text:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: anvil_llm
+switch_model:
+  fields:
+    server_id:
+      required: true
+      example: "primary"
+      selector:
+        text:
+    model:
+      required: true
+      example: "Qwen4-35B-A3B-Q4_K_M"
+      selector:
+        text:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: anvil_llm

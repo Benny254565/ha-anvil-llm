@@ -1,0 +1,114 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Anvil-LLM",
+        "description": "Connect to an Anvil-LLM server through Home Assistant's MQTT broker. Enter the same base topic, node ID and discovery prefix configured in Anvil's Home Assistant (MQTT) plugin.",
+        "data": {
+          "name": "Name",
+          "base_topic": "Base topic",
+          "node_id": "Node ID",
+          "discovery_prefix": "Discovery prefix"
+        },
+        "data_description": {
+          "base_topic": "Anvil plugin setting base_topic (default anvil_llm).",
+          "node_id": "Anvil plugin setting node_id (default anvil_llm). Used to read the model list.",
+          "discovery_prefix": "Anvil plugin setting discovery_prefix (default homeassistant)."
+        }
+      }
+    },
+    "error": {
+      "invalid_topic": "Enter a topic without wildcards (+ or #) or empty levels.",
+      "invalid_node_id": "Enter a node ID without /, + or #."
+    },
+    "abort": {
+      "already_configured": "An Anvil-LLM entry with this base topic already exists.",
+      "mqtt_not_loaded": "The MQTT integration is not set up. Add MQTT first, then try again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Anvil-LLM options",
+        "data": {
+          "discovery_prefix": "Discovery prefix",
+          "fallback_models": "Fallback model list"
+        },
+        "data_description": {
+          "fallback_models": "Optional. Comma or newline separated model names added to the Model selector, used if Anvil's discovery messages are not available."
+        }
+      }
+    },
+    "error": {
+      "invalid_topic": "Enter a topic without wildcards (+ or #) or empty levels."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "cpu": { "name": "CPU" },
+      "ram": { "name": "RAM" },
+      "gpu": { "name": "GPU" },
+      "vram": { "name": "VRAM" },
+      "tg_tps": { "name": "Generation speed" },
+      "pp_tps": { "name": "Prompt speed" },
+      "active_requests": { "name": "Active requests" },
+      "active_model": { "name": "Active model" },
+      "server_status": { "name": "Server status" },
+      "server_status_server": { "name": "{server} status" }
+    },
+    "binary_sensor": {
+      "connectivity": { "name": "Connectivity" },
+      "running": { "name": "{server} running" }
+    },
+    "button": {
+      "start": { "name": "{server} start" },
+      "stop": { "name": "{server} stop" },
+      "restart": { "name": "{server} restart" }
+    },
+    "select": {
+      "model": { "name": "{server} model" }
+    }
+  },
+  "services": {
+    "start_server": {
+      "name": "Start server",
+      "description": "Start an Anvil-LLM llama server.",
+      "fields": {
+        "server_id": { "name": "Server ID", "description": "Server ID from the topic (e.g. the ID shown as server_id on the server status sensor), or the server name." },
+        "config_entry_id": { "name": "Anvil-LLM host", "description": "Which Anvil-LLM host to use. Only needed if more than one is configured." }
+      }
+    },
+    "stop_server": {
+      "name": "Stop server",
+      "description": "Stop an Anvil-LLM llama server.",
+      "fields": {
+        "server_id": { "name": "Server ID", "description": "Server ID, or the server name." },
+        "config_entry_id": { "name": "Anvil-LLM host", "description": "Which Anvil-LLM host to use. Only needed if more than one is configured." }
+      }
+    },
+    "restart_server": {
+      "name": "Restart server",
+      "description": "Restart an Anvil-LLM llama server.",
+      "fields": {
+        "server_id": { "name": "Server ID", "description": "Server ID, or the server name." },
+        "config_entry_id": { "name": "Anvil-LLM host", "description": "Which Anvil-LLM host to use. Only needed if more than one is configured." }
+      }
+    },
+    "switch_model": {
+      "name": "Switch model",
+      "description": "Load a different model on an Anvil-LLM server (requires Anvil-LLM Pro).",
+      "fields": {
+        "server_id": { "name": "Server ID", "description": "Server ID, or the server name." },
+        "model": { "name": "Model", "description": "Model name as it appears in Anvil's model library." },
+        "config_entry_id": { "name": "Anvil-LLM host", "description": "Which Anvil-LLM host to use. Only needed if more than one is configured." }
+      }
+    }
+  },
+  "exceptions": {
+    "unknown_entry": { "message": "No loaded Anvil-LLM host with config entry ID {entry_id}." },
+    "no_entries": { "message": "No Anvil-LLM host is loaded." },
+    "multiple_entries": { "message": "More than one Anvil-LLM host is configured; specify config_entry_id." },
+    "unknown_server": { "message": "Unknown Anvil-LLM server '{server_id}'. Known servers: {known}." },
+    "empty_model": { "message": "Model name must not be empty." }
+  }
+}

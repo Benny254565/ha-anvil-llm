@@ -1,0 +1,66 @@
+# Anvil-LLM dashboard view (standard cards, no custom cards needed).
+# Paste into a dashboard via "Edit dashboard" > three dots > "Raw configuration editor",
+# as one entry under "views:".
+# Entity IDs assume the default name "Anvil-LLM" and a server named "Primary".
+# If yours differ, check Settings > Devices & services > Anvil-LLM for the real IDs.
+title: Anvil-LLM
+path: anvil-llm
+icon: mdi:robot-outline
+cards:
+  - type: glance
+    title: Anvil-LLM
+    entities:
+      - entity: binary_sensor.anvil_llm_connectivity
+      - entity: sensor.anvil_llm_server_status
+      - entity: sensor.anvil_llm_active_model
+  - type: gauge
+    entity: sensor.anvil_llm_gpu
+    name: GPU
+    min: 0
+    max: 100
+    severity:
+      green: 0
+      yellow: 70
+      red: 90
+  - type: gauge
+    entity: sensor.anvil_llm_vram
+    name: VRAM
+    min: 0
+    max: 100
+    severity:
+      green: 0
+      yellow: 80
+      red: 95
+  - type: entities
+    title: Host
+    entities:
+      - entity: sensor.anvil_llm_cpu
+      - entity: sensor.anvil_llm_ram
+      - entity: sensor.anvil_llm_generation_speed
+      - entity: sensor.anvil_llm_prompt_speed
+      - entity: sensor.anvil_llm_active_requests
+  - type: history-graph
+    title: Throughput and load
+    hours_to_show: 6
+    entities:
+      - entity: sensor.anvil_llm_generation_speed
+      - entity: sensor.anvil_llm_gpu
+      - entity: sensor.anvil_llm_vram
+  - type: entities
+    title: Server Primary
+    entities:
+      - entity: sensor.anvil_llm_primary_status
+      - entity: binary_sensor.anvil_llm_primary_running
+      - entity: select.anvil_llm_primary_model
+    footer:
+      type: buttons
+      entities:
+        - entity: button.anvil_llm_primary_start
+          name: Start
+          icon: mdi:play
+        - entity: button.anvil_llm_primary_stop
+          name: Stop
+          icon: mdi:stop
+        - entity: button.anvil_llm_primary_restart
+          name: Restart
+          icon: mdi:restart

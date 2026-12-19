@@ -1,0 +1,16 @@
+{
+  "domain": "anvil_llm",
+  "name": "Anvil-LLM",
+  "codeowners": [
+    "@Benny254565"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "mqtt"
+  ],
+  "documentation": "https://github.com/Benny254565/ha-anvil-llm",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/Benny254565/ha-anvil-llm/issues",
+  "version": "1.0.0"
+}
