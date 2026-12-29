@@ -12,7 +12,18 @@ Unlike raw MQTT discovery, this integration is configured from the UI, groups ev
 
 ## Installation
 
-### HACS (custom repository)
+### HACS (recommended)
+
+Anvil-LLM is in the default HACS store.
+
+1. In Home Assistant, open **HACS** and search for **Anvil-LLM**.
+2. Open it, select **Download**, and restart Home Assistant.
+
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Benny254565&repository=ha-anvil-llm&category=integration)
+
+### HACS (custom repository, fallback)
+
+Only needed if Anvil-LLM doesn't show up in your HACS search yet.
 
 1. In HACS, open the three-dot menu and choose **Custom repositories**.
 2. Add `https://github.com/Benny254565/ha-anvil-llm` with category **Integration**.
